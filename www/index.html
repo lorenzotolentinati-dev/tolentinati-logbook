@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a7d94">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Log Book">
+<meta name="robots" content="noindex">
+<title>Log Book · Tolentinati Coaching</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* Log Book per i clienti di Tolentinati Coaching.
+   Stessa logica del «Log Book Carichi» della Routine Lorenzo: kg / rip / RIR per serie,
+   freccia contro la stessa serie della settimana prima, timer di recupero.
+   I dati stanno SOLO nel telefono (localStorage). Il protocollo arriva nel link, dopo il #.
+   Nessuno script esterno: deve funzionare in palestra senza rete. */
+:root{
+  --bg:#f2f3f6; --surface:#fff; --surface-2:#e9ebf0; --ink:#171b26; --muted:#5b6273; --line:#d8dce5;
+  --accent:#0a7d94; --accent-ink:#fff; --accent-soft:#d9f1f6;
+  --done:#1f8a4c; --done-soft:#dcf3e5; --warn:#b25e00; --warn-soft:#fdecd6; --bad:#c2352b; --bad-soft:#fbe1de;
+  --train:#a26a00; --train-soft:#fbefd2;
+  --f-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#12141a; --surface:#1b1e26; --surface-2:#252935; --ink:#eceef3; --muted:#9aa1b1; --line:#323746;
+  --accent:#3fc6dd; --accent-ink:#0b1a1f; --accent-soft:#163a42;
+  --done:#4cc884; --done-soft:#173628; --warn:#f0a548; --warn-soft:#3a2a14; --bad:#ff7a6e; --bad-soft:#3d1e1c;
+  --train:#f0b840; --train-soft:#352a12; color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;margin:0}
+.wrap{max-width:640px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px calc(90px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.muted{color:var(--muted)}
+h1,h2,h3{margin:0}
+h1{font-size:1.3rem;font-weight:800;letter-spacing:-.01em;line-height:1.15}
+h2{font-size:1.08rem;font-weight:750}
+.eyebrow{font-size:.7rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:700}
+
+.top{display:flex;align-items:center;gap:10px}
+.top .tt{flex:1;min-width:0}
+.icb{border:1px solid var(--line);background:var(--surface);border-radius:999px;height:38px;min-width:38px;padding:0 12px;font-weight:700}
+.status{font-size:.72rem;color:var(--muted);font-weight:600}
+
+.bar{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar .k{flex:none;align-self:center;font-size:.66rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:800;padding-right:2px;min-width:30px}
+.bar button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-weight:700;font-size:.86rem}
+.bar button.now{border-color:var(--accent);color:var(--accent)}
+.bar button.full{border-color:var(--done);color:var(--done)}
+.bar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+.dayh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.dayh h2{flex:1;min-width:0}
+.dayh .when{font-size:.8rem;color:var(--muted)}
+.info{padding:10px 12px;border-radius:var(--r);background:var(--accent-soft);font-size:.85rem;display:grid;gap:3px}
+
+.exs{display:grid;gap:12px}
+.ex{border:1px solid var(--line);border-left:5px solid var(--line);border-radius:var(--r);background:var(--surface);padding:12px;display:grid;gap:8px;min-width:0}
+.ex.done{border-left-color:var(--done)}
+.exh{display:flex;align-items:flex-start;gap:8px;width:100%;border:0;background:none;padding:0;text-align:left}
+.exh .chev{flex:none;color:var(--muted);font-size:1.1rem;line-height:1.2}
+.exh .got{display:block;color:var(--done);font-family:var(--f-mono);font-size:.74rem;margin-top:2px}
+.ex .desc{margin:0;font-size:.82rem;color:var(--muted);line-height:1.4}
+.ex.open{border-color:var(--accent);border-left-color:var(--accent)}
+.exb{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.exb .tmr{justify-self:start}
+.exh .nm{flex:1;min-width:0}
+.exh b{display:block;font-size:1rem;line-height:1.25}
+.exh small{display:block;color:var(--muted);font-size:.8rem}
+.tag{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.06em;padding:1px 7px;border-radius:999px;background:var(--train-soft);color:var(--train);vertical-align:2px;margin-left:4px}
+.tmr{flex:none;border:1px solid var(--line);background:var(--train-soft);color:var(--train);border-radius:999px;height:34px;padding:0 11px;font-weight:700;font-size:.82rem;font-family:var(--f-mono)}
+details.nt{font-size:.82rem;color:var(--muted)}
+details.nt summary{cursor:pointer;font-weight:600;color:var(--accent);list-style:none}
+details.nt summary::-webkit-details-marker{display:none}
+details.nt p{margin:4px 0 0;color:var(--ink)}
+.prev{font-family:var(--f-mono);font-size:.74rem;color:var(--muted);line-height:1.5}
+.sethd,.set{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 64px 20px;gap:6px;align-items:center}
+.sethd{font-size:.62rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:800}
+.set .i{font-family:var(--f-mono);font-size:.8rem;color:var(--muted);text-align:center}
+.set input,.set select{min-width:0;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:10px 8px;font-family:var(--f-mono);font-size:1rem}
+.set select{padding:10px 2px}
+.set .d{font-weight:800;text-align:center;font-size:.9rem}
+.d.up{color:var(--done)} .d.eq{color:var(--muted)} .d.dn{color:var(--warn)}
+.ex textarea{min-width:0;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:8px;font-size:.88rem;resize:vertical}
+.exf{display:flex;justify-content:space-between;gap:8px}
+.lnk{border:0;background:none;color:var(--accent);font-weight:600;font-size:.84rem;padding:4px 0}
+.lnk.bad{color:var(--bad)}
+
+.card{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:12px;display:grid;gap:8px}
+.card textarea,.fld input,.fld textarea,.fld select{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:10px;font-size:.95rem}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:12px 16px;font-weight:700}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ok{background:var(--done);border-color:var(--done);color:#fff}
+.btn.wide{width:100%}
+.closed{font-size:.88rem;color:var(--done);font-weight:700}
+
+.dock{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%);display:flex;justify-content:center;z-index:9}
+.dock .btn{max-width:612px;width:100%;box-shadow:0 4px 14px rgb(0 0 0 / .15)}
+
+.restbar{position:sticky;top:calc(6px + env(safe-area-inset-top));z-index:10;display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:var(--r);background:var(--train);color:var(--surface);font-weight:700}
+.restbar.over{background:var(--done)}
+.restbar .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.restbar .c{font-family:var(--f-mono);font-size:1.1rem}
+.restbar button{border:0;border-radius:999px;padding:6px 12px;background:var(--surface);color:var(--train);font-weight:800}
+
+.veil{position:fixed;inset:0;background:rgb(0 0 0 / .45);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--surface);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(22px + env(safe-area-inset-bottom));display:grid;gap:14px;max-height:92vh;overflow:auto}
+@media (min-width:700px){.veil{align-items:center}.sheet{border-radius:18px}}
+.fld{display:grid;gap:5px}
+.fld label,.fld .lb{font-size:.8rem;font-weight:700;color:var(--muted)}
+.foot{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.sum{display:grid;gap:4px;font-size:.88rem}
+.sum div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.sum div:last-child{border-bottom:0}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:.88rem;z-index:30;max-width:90vw;text-align:center}
+
+.hero{display:grid;gap:12px;text-align:center;padding:30px 8px 8px;justify-items:center}
+.logo{width:96px;height:96px;border-radius:24px}
+.steps{text-align:left;display:grid;gap:8px;font-size:.9rem;margin:0;padding-left:20px}
+.hist{width:100%;border-collapse:collapse;font-family:var(--f-mono);font-size:.78rem}
+.hist th,.hist td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+/* il badge che Netlify inietta in basso a destra copriva il bottone «Scarica i dati» */
+iframe[id^="nl-"],#nl-badge-frame{display:none!important;visibility:hidden!important}
+.hist th{font-family:var(--f-body);font-size:.66rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.histw{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- nessun protocollo: primo avvio -->
+  <main id="v-setup" hidden>
+    <div class="hero">
+      <img class="logo" src="icon-192.png" alt="">
+      <h1>Log Book</h1>
+      <p class="muted" style="margin:0">Tolentinati Coaching</p>
+    </div>
+    <div class="card">
+      <h2>Per cominciare</h2>
+      <p style="margin:0">Apri il link della scheda che ti ha mandato Lorenzo. Se lo hai copiato, incollalo qui sotto.</p>
+      <div class="fld"><label for="paste">Link della scheda</label><input id="paste" placeholder="https://…#p=…" autocomplete="off"></div>
+      <button class="btn primary wide" id="paste-go">Carica la scheda</button>
+    </div>
+    <div class="card" id="install-card"></div>
+  </main>
+
+  <!-- log book -->
+  <main id="v-log" hidden style="display:flex;flex-direction:column;gap:14px">
+    <header class="top">
+      <div class="tt"><span class="eyebrow" id="h-sub"></span><h1 id="h-title">Log Book</h1></div>
+      <button class="icb" id="b-hist" aria-label="Storico">📈</button>
+      <button class="icb" id="b-set" aria-label="Impostazioni">⚙︎</button>
+    </header>
+    <div class="restbar" id="rest" hidden></div>
+    <div class="bar" id="weeks" role="group" aria-label="Settimana"></div>
+    <div class="bar" id="days" role="group" aria-label="Giorno"></div>
+    <div class="dayh"><h2 id="d-title"></h2><span class="when" id="d-when"></span></div>
+    <div class="info" id="d-info" hidden></div>
+    <div class="exs" id="exs"></div>
+    <div class="card">
+      <div class="fld"><label for="s-note">Com'è andato l'allenamento? <span class="muted" style="font-weight:500">(facoltativo)</span></label>
+        <textarea id="s-note" rows="2" placeholder="Energie, dolori, cose da dire a Lorenzo…"></textarea></div>
+      <div class="foot"><span class="closed" id="s-closed"></span><button class="btn ok" id="s-close">Fine allenamento ✓</button></div>
+    </div>
+  </main>
+</div>
+
+<div class="dock" id="dock" hidden><button class="btn primary" id="b-send">📄 Scarica i dati della settimana</button></div>
+<div id="veil-root"></div>
+
+<script>
+'use strict';
+/* ---------------------------------------------------------------- dati */
+const KEY = 'tlb:v1';
+let S = load();
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.prot) return s; }catch(e){}
+  return {prot:{}, active:null, log:{}, week:{}};
+}
+let saveT = null;
+function save(){
+  clearTimeout(saveT);
+  saveT = setTimeout(()=>{ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('Memoria piena: scarica i dati e avvisa Lorenzo'); } }, 150);
+}
+function saveNow(){ clearTimeout(saveT); localStorage.setItem(KEY, JSON.stringify(S)); }
+addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveNow(); });
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+
+const P = () => S.prot[S.active];
+const lk = (pid, w, g) => pid + '|' + w + '|' + g;
+const logOf = (w, g, make) => { const k = lk(S.active, w, g); if(!S.log[k] && make) S.log[k] = {ex:{}}; return S.log[k]; };
+
+/* ---------------------------------------------------------------- link */
+async function fromHash(h){
+  const m = /[#&]p=([A-Za-z0-9_-]+)/.exec(h) || /[#&]j=([A-Za-z0-9_-]+)/.exec(h);
+  if(!m) return null;
+  const b64 = m[1].replace(/-/g,'+').replace(/_/g,'/');
+  const bin = Uint8Array.from(atob(b64 + '==='.slice((b64.length+3)%4)), c=>c.charCodeAt(0));
+  let bytes = bin;
+  if(/[#&]p=/.test(h)){
+    const ds = new DecompressionStream('deflate-raw');
+    bytes = new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(ds)).arrayBuffer());
+  }
+  const p = JSON.parse(new TextDecoder().decode(bytes));
+  if(!p || !p.id || !Array.isArray(p.giorni)) throw new Error('scheda non valida');
+  return p;
+}
+async function importLink(h, quiet){
+  try{
+    const p = await fromHash(h);
+    if(!p) return false;
+    const isNew = !S.prot[p.id];
+    S.prot[p.id] = p;
+    if(S.active !== p.id){ S.active = p.id; S.week = {}; }
+    saveNow();
+    if(isNew && !quiet) toast('Scheda #' + p.n + ' caricata');
+    return true;
+  }catch(e){ toast('Questo link non funziona: chiedine uno nuovo a Lorenzo'); return false; }
+}
+
+/* ---------------------------------------------------------------- utilità */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = v => { if(v === '' || v == null) return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+const fmt = n => n == null ? '' : String(Math.round(n*100)/100).replace('.', ',');
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const today = () => iso(new Date());
+const parseIso = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const ddmm = s => s ? s.slice(8,10) + '/' + s.slice(5,7) : '';
+const GG = ['dom','lun','mar','mer','gio','ven','sab'];
+const dayName = s => GG[parseIso(s).getDay()] + ' ' + ddmm(s);
+function weekNow(p){
+  if(!p.inizio) return 1;
+  const d = Math.floor((parseIso(today()) - parseIso(p.inizio)) / 864e5);
+  return Math.max(1, Math.min(p.sett, Math.floor(d/7) + 1));
+}
+function weekRange(p, w){
+  if(!p.inizio) return '';
+  const a = parseIso(p.inizio); a.setDate(a.getDate() + (w-1)*7);
+  const b = new Date(a); b.setDate(b.getDate() + 6);
+  return ddmm(iso(a)) + ' – ' + ddmm(iso(b));
+}
+function toast(t){
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = t;
+  document.body.appendChild(el); setTimeout(()=>el.remove(), 2600);
+}
+function hasData(l){
+  if(!l) return false;
+  return Object.values(l.ex).some(e => (e.sets||[]).some(s => s && (s.kg !== '' && s.kg != null || s.r !== '' && s.r != null)) || e.nota);
+}
+const setStr = s => { if(!s) return '—'; const kg = num(s.kg), r = num(s.r); let t = (kg != null ? fmt(kg) : '–') + '×' + (r != null ? fmt(r) : (s.r || '–')); if(s.rir !== '' && s.rir != null) t += ' @' + s.rir; return t; };
+function cmp(a, b){ // a = oggi, b = settimana prima
+  const ka = num(a && a.kg), ra = num(a && a.r), kb = num(b && b.kg), rb = num(b && b.r);
+  if(ka == null && ra == null) return '';
+  if(kb == null && rb == null) return '';
+  if(ka != null && kb != null && ka !== kb) return ka > kb ? 'up' : 'dn';
+  if(ra != null && rb != null && ra !== rb) return ra > rb ? 'up' : 'dn';
+  return 'eq';
+}
+const ARROW = {up:'↑', eq:'=', dn:'↓', '':''};
+
+/* storico: la stessa serie la settimana prima, oppure l'ultima volta che l'esercizio è stato fatto */
+function previous(p, w, g, ei, nm){
+  if(w > 1){
+    const l = S.log[lk(p.id, w-1, g)];
+    const e = l && l.ex[ei];
+    if(e && (e.sets||[]).some(s => s && (s.kg || s.r))) return {sets:e.sets, label:'Sett. ' + (w-1)};
+  }
+  // stesso esercizio, settimana o protocollo precedente
+  const name = nm.toLowerCase();
+  let best = null;
+  for(const [k, l] of Object.entries(S.log)){
+    const [pid, ww, gg] = k.split('|'); const pp = S.prot[pid]; if(!pp || !l.data) continue;
+    if(pid === p.id && +ww >= w) continue;
+    const day = pp.giorni.find(x => String(x.n) === gg); if(!day) continue;
+    day.es.forEach((x, i) => {
+      if(x.nm.toLowerCase() !== name) return;
+      const e = l.ex[i]; if(!e || !(e.sets||[]).some(s => s && (s.kg || s.r))) return;
+      if(!best || l.data > best.data) best = {sets:e.sets, data:l.data, label: pid === p.id ? 'Sett. ' + ww : 'Scheda #' + pp.n + ' (' + ddmm(l.data) + ')'};
+    });
+  }
+  return best;
+}
+
+/* ---------------------------------------------------------------- vista */
+let W = 1, G = 1;
+const OPEN = new Set();
+function render(){
+  const p = P();
+  $('#v-setup').hidden = !!p; $('#v-log').hidden = !p; $('#dock').hidden = !p;
+  if(!p){ renderInstall($('#install-card')); return; }
+  if(!S.week[p.id]) S.week[p.id] = {w: weekNow(p)};
+  W = S.week[p.id].w; G = S.week[p.id].g || firstOpenDay(p, W);
+  $('#h-title').textContent = p.cliente.split(' ')[0] ? 'Log Book · ' + p.cliente.split(' ')[0] : 'Log Book';
+  $('#h-sub').textContent = 'Scheda #' + p.n + (p.inizio ? ' · dal ' + ddmm(p.inizio) : '') + (p.check ? ' · check ' + ddmm(p.check) : '');
+  const wn = weekNow(p);
+  $('#weeks').innerHTML = '<span class="k">Sett.</span>' + Array.from({length:p.sett}, (_, i) => {
+    const w = i+1, full = p.giorni.every(g => (S.log[lk(p.id, w, g.n)]||{}).chiuso);
+    return `<button data-w="${w}" aria-pressed="${w===W}" class="${w===wn?'now':''} ${full?'full':''}">W${w}</button>`;
+  }).join('');
+  $('#days').innerHTML = '<span class="k">Giorno</span>' + p.giorni.map(g => {
+    const l = S.log[lk(p.id, W, g.n)];
+    return `<button data-g="${g.n}" aria-pressed="${g.n===G}" class="${l && l.chiuso ? 'full' : ''}">${l && l.chiuso ? '✓ ' : ''}${esc(g.nome)}</button>`;
+  }).join('');
+  renderDay();
+  const cur = $('#weeks [aria-pressed="true"]'); if(cur) cur.scrollIntoView({inline:'nearest', block:'nearest'});
+}
+function firstOpenDay(p, w){
+  const g = p.giorni.find(g => !(S.log[lk(p.id, w, g.n)]||{}).chiuso);
+  return (g || p.giorni[0]).n;
+}
+function renderDay(){
+  const p = P(), day = p.giorni.find(g => g.n === G) || p.giorni[0];
+  const l = logOf(W, G, false) || {ex:{}};
+  $('#d-title').textContent = 'Giorno ' + day.n + ' — ' + day.nome;
+  $('#d-when').textContent = (p.inizio ? 'W' + W + ' · ' + weekRange(p, W) : 'W' + W) + (l.data ? ' · fatto ' + dayName(l.data) : '');
+  const info = [];
+  if(day.cardio) info.push('<div><b>Cardio:</b> ' + esc(day.cardio) + '</div>');
+  if(W === 1 && !Object.keys(S.log).some(k => k.startsWith(p.id + '|')))
+    info.push('<div><b>Come si segna:</b> per ogni serie allenante scrivi kg e ripetizioni. <b>RIR</b> = quante ripetizioni ti restavano prima del cedimento (0 = non ne facevi un\'altra). Le serie di avvicinamento non si segnano.</div>');
+  $('#d-info').innerHTML = info.join(''); $('#d-info').hidden = !info.length;
+  $('#exs').innerHTML = day.es.map((e, i) => exCard(p, day, e, i, l.ex[i] || {})).join('');
+  $('#s-note').value = l.nota || '';
+  $('#s-closed').textContent = l.chiuso ? 'Allenamento chiuso ✓' : '';
+  $('#s-close').textContent = l.chiuso ? 'Riapri' : 'Fine allenamento ✓';
+  $('#s-close').className = l.chiuso ? 'btn' : 'btn ok';
+}
+function exCard(p, day, e, i, data){
+  const prev = previous(p, W, day.n, i, e.nm);
+  const n = Math.max(e.s, (data.sets||[]).length);
+  const sets = Array.from({length:n}, (_, j) => (data.sets||[])[j] || {});
+  const done = sets.some(s => s.kg || s.r);
+  const rir = v => ['', '0', '1', '2', '3', '4', '5+'].map(x => `<option value="${x}" ${String(v??'')===x?'selected':''}>${x===''?'–':x}</option>`).join('');
+  const rows = sets.map((s, j) => {
+    const ps = prev && prev.sets[j];
+    const c = cmp(s, ps);
+    return `<div class="set" data-ex="${i}" data-s="${j}">
+      <span class="i">${j+1}</span>
+      <input inputmode="decimal" data-f="kg" value="${esc(s.kg??'')}" placeholder="${ps && ps.kg ? esc(ps.kg) : 'kg'}" aria-label="Serie ${j+1} kg">
+      <input inputmode="decimal" data-f="r" value="${esc(s.r??'')}" placeholder="${ps && ps.r ? esc(ps.r) : 'rip'}" aria-label="Serie ${j+1} ripetizioni">
+      <select data-f="rir" aria-label="Serie ${j+1} RIR">${rir(s.rir)}</select>
+      <span class="d ${c}">${ARROW[c]}</span></div>`;
+  }).join('');
+  const open = OPEN.has(W + ':' + G + ':' + i);
+  const summary = done ? sets.filter(s => s.kg || s.r).map(setStr).join(' · ') : '';
+  return `<article class="ex ${done?'done':''} ${open?'open':''}" data-i="${i}">
+    <button class="exh" data-open="${i}" aria-expanded="${open}"><span class="nm"><b>${esc(e.nm)}${e.m ? '<span class="tag">MISURA</span>' : ''}</b>
+      <small>${e.s} × ${esc(e.r)}${e.rest ? ' · rest ' + esc(e.rest) : ''}</small>
+      ${summary && !open ? `<small class="got">✓ ${esc(summary)}</small>` : ''}</span><span class="chev" aria-hidden="true">${open ? '▴' : '▾'}</span></button>
+    ${e.nt ? `<p class="desc">${esc(e.nt)}</p>` : ''}
+    <div class="exb" ${open ? '' : 'hidden'}>
+    ${e.rest ? `<button class="tmr" data-rest="${esc(e.rest)}" data-nm="${esc(e.nm)}">⏱ Avvia recupero ${esc(e.rest)}</button>` : ''}
+    ${prev ? `<div class="prev">${esc(prev.label)}: ${prev.sets.filter(Boolean).map(setStr).join(' · ')}</div>` : ''}
+    <div class="sethd"><span></span><span>kg</span><span>reps</span><span>RIR</span><span></span></div>
+    ${rows}
+    <div class="fld"><label class="lb" for="n-${i}">Note <span class="muted" style="font-weight:500">— fastidi, dolori, sensazioni</span></label>
+    <textarea id="n-${i}" data-ex="${i}" data-f="nota" rows="2" placeholder="es. fastidio alla spalla dx sull'ultima serie">${esc(data.nota||'')}</textarea></div>
+    <div class="exf"><button class="lnk" data-add="${i}">+ serie</button><button class="lnk" data-open="${i}">Chiudi ▴</button></div>
+    </div>
+  </article>`;
+}
+
+/* ---------------------------------------------------------------- eventi */
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if(!b) return;
+  const p = P();
+  if(b.dataset.w){ S.week[p.id].w = +b.dataset.w; S.week[p.id].g = null; save(); render(); scrollTo(0,0); }
+  else if(b.dataset.g){ S.week[p.id].g = +b.dataset.g; save(); render(); scrollTo(0,0); }
+  else if(b.dataset.add){ const l = logOf(W, G, true), e = l.ex[b.dataset.add] = l.ex[b.dataset.add] || {sets:[]};
+    const day = p.giorni.find(g => g.n === G); while(e.sets.length < Math.max(day.es[b.dataset.add].s, e.sets.length)) e.sets.push({});
+    e.sets.push({}); save(); renderDay(); }
+  else if(b.dataset.open){ const k = W + ':' + G + ':' + b.dataset.open; if(OPEN.has(k)) OPEN.delete(k); else OPEN.add(k); renderDay();
+    const el = document.querySelector(`.ex[data-i="${b.dataset.open}"]`); if(el && OPEN.has(k)) el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+  else if(b.dataset.rest){ startRest(b.dataset.rest, b.dataset.nm); }
+  else if(b.id === 's-close'){ const l = logOf(W, G, true); l.chiuso = !l.chiuso; if(l.chiuso && !l.data) l.data = today(); saveNow(); render();
+    if(l.chiuso){ toast('Allenamento salvato 💪'); scrollTo({top:0, behavior:'smooth'}); } }
+  else if(b.id === 'b-send') openSend();
+  else if(b.id === 'b-set') openSettings();
+  else if(b.id === 'b-hist') openHistory();
+  else if(b.id === 'paste-go'){ importLink($('#paste').value.trim()).then(ok => { if(ok) render(); }); }
+});
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  if(t.id === 's-note'){ const l = logOf(W, G, true); l.nota = t.value; save(); return; }
+  if(t.dataset.f === 'nota'){ const l = logOf(W, G, true); const e = l.ex[t.dataset.ex] = l.ex[t.dataset.ex] || {sets:[]}; e.nota = t.value; stamp(l); save(); return; }
+  const row = t.closest('.set'); if(!row) return;
+  const l = logOf(W, G, true), i = row.dataset.ex, j = +row.dataset.s;
+  const e = l.ex[i] = l.ex[i] || {sets:[]};
+  while(e.sets.length <= j) e.sets.push({});
+  e.sets[j] = e.sets[j] || {};
+  e.sets[j][t.dataset.f] = t.value.trim();
+  stamp(l); save();
+  // freccia e bordo, senza ridisegnare (il cursore resta dov'è)
+  const p = P(), day = p.giorni.find(g => g.n === G);
+  const prev = previous(p, W, G, +i, day.es[i].nm);
+  const c = cmp(e.sets[j], prev && prev.sets[j]);
+  const d = row.querySelector('.d'); d.className = 'd ' + c; d.textContent = ARROW[c];
+  row.closest('.ex').classList.toggle('done', e.sets.some(s => s && (s.kg || s.r)));
+});
+document.addEventListener('change', ev => { if(ev.target.dataset.f === 'rir') ev.target.dispatchEvent(new Event('input', {bubbles:true})); });
+function stamp(l){ if(!l.data) l.data = today(); }
+
+/* ---------------------------------------------------------------- timer */
+let restT = null, restEnd = 0, restNm = '';
+function startRest(txt, nm){
+  const [m, s] = txt.split(':').map(Number);
+  const sec = (m||0)*60 + (s||0); if(!sec) return;
+  restEnd = Date.now() + sec*1000; restNm = nm; beep(0);
+  clearInterval(restT); restT = setInterval(tick, 250); tick();
+}
+function tick(){
+  const el = $('#rest'), left = Math.round((restEnd - Date.now())/1000);
+  el.hidden = false;
+  const over = left <= 0;
+  el.className = 'restbar' + (over ? ' over' : '');
+  const a = Math.abs(left), t = Math.floor(a/60) + ':' + String(a%60).padStart(2,'0');
+  el.innerHTML = `<span class="t">${over ? 'Recupero finito · ' : 'Recupero · '}${esc(restNm)}</span><span class="c">${over ? '+' : ''}${t}</span><button id="rest-x">Chiudi</button>`;
+  el.querySelector('#rest-x').onclick = () => { clearInterval(restT); el.hidden = true; };
+  if(left === 0 && !tick.fired){ tick.fired = true; beep(1); if(navigator.vibrate) navigator.vibrate([300,150,300]); }
+  if(left > 0) tick.fired = false;
+}
+let ac = null;
+function beep(loud){
+  try{ ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if(ac.state === 'suspended') ac.resume();
+    if(!loud) return;
+    [0, .35].forEach(t0 => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.value = .25;
+      o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + .2); });
+  }catch(e){}
+}
+
+/* ---------------------------------------------------------------- fogli */
+function sheet(html){
+  const v = document.createElement('div'); v.className = 'veil';
+  v.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  v.addEventListener('click', e => { if(e.target === v || e.target.closest('[data-close]')) v.remove(); });
+  $('#veil-root').appendChild(v); return v;
+}
+function openSend(){
+  const p = P(), wk = S.week[p.id];
+  const wd = (wk.dati = wk.dati || {});
+  const opts = Array.from({length:p.sett}, (_, i) => `<option value="${i+1}" ${i+1===W?'selected':''}>Settimana ${i+1}${p.inizio ? ' (' + weekRange(p, i+1) + ')' : ''}</option>`).join('');
+  const v = sheet(`<h2>Manda i dati a Lorenzo</h2>
+    <div class="fld"><label for="x-w">Settimana</label><select id="x-w">${opts}</select></div>
+    <div class="sum" id="x-sum"></div>
+    <div class="fld"><label for="x-peso">Peso di questa settimana (kg) <span class="muted" style="font-weight:500">— facoltativo</span></label><input id="x-peso" inputmode="decimal" placeholder="es. 76,4"></div>
+    <div class="fld"><label for="x-nota">Com'è andata la settimana? <span class="muted" style="font-weight:500">— facoltativo</span></label><textarea id="x-nota" rows="3" placeholder="Sonno, fame, stress, dolori, dubbi…"></textarea></div>
+    <button class="btn primary wide" id="x-go">📄 Scarica i dati</button>
+    <p class="muted" style="margin:0;font-size:.8rem">Si apre la condivisione del telefono: scegli WhatsApp e manda il PDF a Lorenzo. Se non si apre, il PDF finisce nei download.</p>
+    <div class="foot"><span></span><button class="btn" data-close>Chiudi</button></div>`);
+  const fill = () => {
+    const w = +v.querySelector('#x-w').value, d = wd[w] || {};
+    v.querySelector('#x-peso').value = d.peso || ''; v.querySelector('#x-nota').value = d.nota || '';
+    v.querySelector('#x-sum').innerHTML = p.giorni.map(g => { const l = S.log[lk(p.id, w, g.n)];
+      return `<div><span>Giorno ${g.n} — ${esc(g.nome)}</span><b class="${l && l.chiuso ? '' : 'muted'}">${hasData(l) ? (l.data ? dayName(l.data) : '✓') : 'non segnato'}</b></div>`; }).join('');
+  };
+  fill();
+  v.querySelector('#x-w').onchange = fill;
+  v.addEventListener('input', () => { const w = +v.querySelector('#x-w').value; wd[w] = {peso: v.querySelector('#x-peso').value.trim(), nota: v.querySelector('#x-nota').value}; save(); });
+  v.querySelector('#x-go').onclick = async () => {
+    const w = +v.querySelector('#x-w').value;
+    const btn = v.querySelector('#x-go'); btn.disabled = true; btn.textContent = 'Preparo il PDF…';
+    try{ await sendPdf(p, w, wd[w] || {}); }catch(e){ console.error(e); toast('Non sono riuscito a creare il PDF'); }
+    btn.disabled = false; btn.textContent = '📄 Scarica i dati';
+  };
+}
+function openSettings(){
+  const ids = Object.keys(S.prot);
+  const v = sheet(`<h2>Impostazioni</h2>
+    ${ids.length > 1 ? `<div class="fld"><label for="o-p">Scheda in uso</label><select id="o-p">${ids.map(id => `<option value="${id}" ${id===S.active?'selected':''}>Scheda #${S.prot[id].n}${S.prot[id].inizio ? ' (dal ' + ddmm(S.prot[id].inizio) + ')' : ''}</option>`).join('')}</select></div>` : ''}
+    <div class="card" id="o-inst"></div>
+    <div class="fld"><span class="lb">Copia di sicurezza</span>
+      <p class="muted" style="margin:0;font-size:.84rem">I dati stanno solo su questo telefono. Se cambi telefono, salva la copia e caricala sul nuovo.</p>
+      <div class="foot"><button class="btn" id="o-exp">Salva copia</button><label class="btn" style="text-align:center">Carica copia<input type="file" id="o-imp" accept=".json,application/json" hidden></label></div></div>
+    <div class="foot"><button class="lnk bad" id="o-del">Cancella tutti i dati</button><button class="btn" data-close>Chiudi</button></div>`);
+  renderInstall(v.querySelector('#o-inst'));
+  const sel = v.querySelector('#o-p');
+  if(sel) sel.onchange = () => { S.active = sel.value; saveNow(); render(); };
+  v.querySelector('#o-exp').onclick = () => download(new Blob([JSON.stringify(S)], {type:'application/json'}), 'logbook-copia-' + today() + '.json');
+  v.querySelector('#o-imp').onchange = async e => {
+    try{ const s = JSON.parse(await e.target.files[0].text()); if(!s.prot) throw 0; S = s; saveNow(); v.remove(); render(); toast('Copia caricata'); }
+    catch(_){ toast('File non valido'); }
+  };
+  v.querySelector('#o-del').onclick = () => {
+    const b = v.querySelector('#o-del');
+    if(b.dataset.sure){ localStorage.removeItem(KEY); S = load(); v.remove(); render(); }
+    else { b.dataset.sure = 1; b.textContent = 'Tocca di nuovo per cancellare tutto'; }
+  };
+}
+function openHistory(){
+  const p = P(), names = [];
+  p.giorni.forEach(g => g.es.forEach(e => { if(!names.includes(e.nm)) names.push(e.nm); }));
+  const misura = new Set(p.giorni.flatMap(g => g.es.filter(e => e.m).map(e => e.nm)));
+  names.sort((a, b) => misura.has(b) - misura.has(a));
+  const v = sheet(`<h2>Storico</h2>
+    <div class="fld"><label for="h-e">Esercizio</label><select id="h-e">${names.map(n => `<option>${esc(n)}${misura.has(n) ? ' · MISURA' : ''}</option>`).join('')}</select></div>
+    <div class="histw" id="h-t"></div><div class="foot"><span></span><button class="btn" data-close>Chiudi</button></div>`);
+  const draw = () => {
+    const nm = v.querySelector('#h-e').value.replace(/ · MISURA$/, '').toLowerCase(), rows = [];
+    for(const [k, l] of Object.entries(S.log)){
+      const [pid, w, g] = k.split('|'), pp = S.prot[pid]; if(!pp) continue;
+      const day = pp.giorni.find(x => String(x.n) === g); if(!day) continue;
+      day.es.forEach((e, i) => { const x = l.ex[i]; if(e.nm.toLowerCase() === nm && x && (x.sets||[]).some(s => s && (s.kg || s.r)))
+        rows.push({ord: (l.data || '') + k, quando: (pid !== p.id ? '#' + pp.n + ' ' : '') + 'W' + w, data: l.data, sets: x.sets, nota: x.nota}); });
+    }
+    rows.sort((a, b) => a.ord < b.ord ? 1 : -1);
+    v.querySelector('#h-t').innerHTML = rows.length ? `<table class="hist"><tr><th>Quando</th><th>Serie</th></tr>${rows.map(r =>
+      `<tr><td>${esc(r.quando)}<small>${r.data ? dayName(r.data) : ''}</small></td><td>${r.sets.filter(Boolean).map(setStr).map(esc).join('<br>')}${r.nota ? '<small>' + esc(r.nota) + '</small>' : ''}</td></tr>`).join('')}</table>`
+      : '<p class="muted">Ancora niente di segnato su questo esercizio.</p>';
+  };
+  v.querySelector('#h-e').onchange = draw; draw();
+}
+function renderInstall(el){
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  el.innerHTML = standalone ? '<b>App installata ✓</b><span class="muted" style="font-size:.85rem">La apri dall\'icona sulla schermata Home, anche senza rete.</span>'
+    : `<h2>Mettila sulla schermata Home</h2>
+      <p class="muted" style="margin:0;font-size:.86rem">Fallo <b>prima</b> di segnare il primo allenamento: da lì in poi la apri dall'icona, come un'app, e funziona anche senza rete.</p>
+      <ol class="steps">${ios
+        ? '<li>Apri questo link in <b>Safari</b>.</li><li>Tocca <b>Condividi</b> (il quadrato con la freccia in su).</li><li>Scegli <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b>.</li>'
+        : '<li>Apri questo link in <b>Chrome</b>.</li><li>Tocca il menu <b>⋮</b> in alto a destra.</li><li>Scegli <b>Installa app</b> (o <b>Aggiungi a schermata Home</b>).</li>'}</ol>`;
+}
+function download(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+/* ---------------------------------------------------------------- PDF
+   Scrittore PDF minimo, senza librerie: Helvetica standard (WinAnsi), testo, rettangoli,
+   linee. Dentro il PDF c'è anche il file logbook.json allegato, con gli stessi dati in
+   forma leggibile da un programma: lo legge app-clienti/leggi-pdf.py nel vault. */
+const CP = {'€':128,'‚':130,'„':132,'…':133,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'™':153};
+function winAnsi(s){
+  let o = '';
+  for(const ch of String(s)){
+    let c = ch.codePointAt(0);
+    if(CP[ch]) c = CP[ch]; else if(ch === '↑') { o += '+'; continue; } else if(ch === '↓') { o += '-'; continue; }
+    else if(ch === '×') c = 215; else if(c > 255 || (c > 126 && c < 160)) { o += '?'; continue; }
+    o += String.fromCharCode(c);
+  }
+  return o;
+}
+const pdfStr = s => '(' + winAnsi(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)').replace(/\r?\n/g, ' ') + ')';
+const mctx = document.createElement('canvas').getContext('2d');
+function tw(s, size, bold){ mctx.font = (bold ? 'bold ' : '') + '100px Helvetica, Arial, "Liberation Sans", Arimo, sans-serif'; return mctx.measureText(String(s)).width / 100 * size; }
+function wrap(s, maxW, size, bold){
+  const out = []; let line = '';
+  for(const word of String(s).split(/\s+/).filter(Boolean)){
+    const t = line ? line + ' ' + word : word;
+    if(tw(t, size, bold) <= maxW || !line) line = t; else { out.push(line); line = word; }
+  }
+  if(line) out.push(line);
+  return out.length ? out : [''];
+}
+class Pdf{
+  constructor(){ this.W = 595.28; this.H = 841.89; this.pages = []; this.add(); }
+  add(){ this.cur = []; this.pages.push(this.cur); }
+  col(c){ const n = parseInt(c.slice(1), 16); return [(n>>16&255)/255, (n>>8&255)/255, (n&255)/255].map(x => x.toFixed(3)).join(' '); }
+  text(x, y, s, size = 10, bold = false, color = '#171b26'){ this.cur.push(`BT ${this.col(color)} rg /${bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(2)} ${(this.H - y).toFixed(2)} Td ${pdfStr(s)} Tj ET`); }
+  rect(x, y, w, h, color){ this.cur.push(`${this.col(color)} rg ${x.toFixed(2)} ${(this.H - y - h).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`); }
+  line(x1, y1, x2, y2, color = '#d8dce5', wd = .6){ this.cur.push(`${this.col(color)} RG ${wd} w ${x1.toFixed(2)} ${(this.H - y1).toFixed(2)} m ${x2.toFixed(2)} ${(this.H - y2).toFixed(2)} l S`); }
+  build(attach){
+    const objs = []; const add = s => { objs.push(s); return objs.length; };
+    const cat = add(null), pages = add(null);
+    const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    const kids = this.pages.map(ops => {
+      const c = ops.join('\n');
+      const cs = add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+      return add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${this.W} ${this.H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${cs} 0 R >>`);
+    });
+    objs[pages-1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
+    let names = '';
+    if(attach){
+      const bin = Array.from(new TextEncoder().encode(attach.data), b => String.fromCharCode(b)).join('');
+      const ef = add(`<< /Type /EmbeddedFile /Subtype /application#2Fjson /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
+      const fs = add(`<< /Type /Filespec /F (${attach.name}) /UF (${attach.name}) /EF << /F ${ef} 0 R >> /Desc (Dati del log book) >>`);
+      names = ` /Names << /EmbeddedFiles << /Names [(${attach.name}) ${fs} 0 R] >> >>`;
+    }
+    objs[cat-1] = `<< /Type /Catalog /Pages ${pages} 0 R${names} >>`;
+    let out = '%PDF-1.7\n%\xe2\xe3\xcf\xd3\n'; const offs = [];
+    objs.forEach((o, i) => { offs.push(out.length); out += `${i+1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+    out += `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    const u = new Uint8Array(out.length); for(let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+    return u;
+  }
+}
+function weekData(p, w, extra){
+  return {app:'tolentinati-logbook', v:1, cliente:p.cliente, protocollo:p.n, settimana:w, settimane:p.sett,
+    periodo: weekRange(p, w), generato: new Date().toISOString(), peso: extra.peso || '', nota_settimana: extra.nota || '',
+    giorni: p.giorni.map(g => { const l = S.log[lk(p.id, w, g.n)] || {ex:{}};
+      return {n:g.n, nome:g.nome, data:l.data || '', chiuso:!!l.chiuso, nota:l.nota || '',
+        esercizi: g.es.map((e, i) => { const x = l.ex[i] || {}; const prev = previous(p, w, g.n, i, e.nm);
+          return {nome:e.nm, misura:!!e.m, serie_previste:e.s, reps:e.r,
+            serie:(x.sets||[]).filter(s => s && (s.kg || s.r || s.rir)).map(s => ({kg:num(s.kg), rip:num(s.r) ?? (s.r || null), rir:s.rir || null})),
+            nota:x.nota || '', prima: prev ? {quando: prev.label, serie: prev.sets.filter(Boolean).map(s => ({kg:num(s.kg), rip:num(s.r), rir:s.rir || null}))} : null}; })}; })};
+}
+function makePdf(p, w, extra){
+  const d = weekData(p, w, extra), pdf = new Pdf(), M = 36, CW = pdf.W - 2*M;
+  const ACC = '#0a7d94', MUT = '#5b6273', LINE = '#d8dce5';
+  let y = 0;
+  const foot = () => { pdf.text(M, pdf.H - 22, 'Log Book Tolentinati Coaching · generato il ' + new Date().toLocaleDateString('it-IT') + ' · pagina ' + pdf.pages.length, 7.5, false, MUT); };
+  const need = h => { if(y + h > pdf.H - 40){ foot(); pdf.add(); y = 40; } };
+  // testata
+  pdf.rect(0, 0, pdf.W, 92, ACC);
+  pdf.text(M, 34, 'LOG BOOK · TOLENTINATI COACHING', 9, true, '#d9f1f6');
+  pdf.text(M, 62, p.cliente, 22, true, '#ffffff');
+  pdf.text(M, 80, 'Scheda #' + p.n + ' · Settimana ' + w + ' di ' + p.sett + (d.periodo ? ' · ' + d.periodo : ''), 11, false, '#ffffff');
+  y = 116;
+  const fatti = d.giorni.filter(g => g.esercizi.some(e => e.serie.length)).length;
+  const box = [['Allenamenti segnati', fatti + ' di ' + d.giorni.length], ['Peso', d.peso ? d.peso.replace('.', ',') + ' kg' : '—']];
+  box.forEach((b, i) => { const x = M + i * (CW/2 + 5), bw = CW/2 - 5; pdf.rect(x, y, bw, 40, '#e9ebf0');
+    pdf.text(x + 10, y + 15, b[0].toUpperCase(), 7, true, MUT); pdf.text(x + 10, y + 32, b[1], 13, true); });
+  y += 54;
+  if(d.nota_settimana){ const ls = wrap(d.nota_settimana, CW - 20, 9.5); need(ls.length * 12 + 26);
+    pdf.text(M, y + 8, 'LA SETTIMANA', 7, true, MUT); ls.forEach((l, i) => pdf.text(M, y + 22 + i*12, l, 9.5)); y += ls.length * 12 + 32; }
+  // giorni
+  d.giorni.forEach(g => {
+    const any = g.esercizi.some(e => e.serie.length) || g.nota;
+    need(60);
+    pdf.rect(M, y, CW, 22, any ? '#d9f1f6' : '#e9ebf0');
+    pdf.text(M + 8, y + 15, 'GIORNO ' + g.n + ' — ' + g.nome, 10.5, true, any ? ACC : MUT);
+    const right = any ? (g.data ? dayName(g.data) : '') : 'non segnato';
+    pdf.text(M + CW - 8 - tw(right, 9, true), y + 15, right, 9, true, any ? ACC : MUT);
+    y += 28;
+    if(!any) { y += 4; return; }
+    const maxS = Math.max(...g.esercizi.map(e => Math.max(e.serie.length, e.serie_previste)));
+    const nameW = 150, sw = (CW - nameW) / Math.max(maxS, 3);
+    pdf.text(M, y + 8, 'ESERCIZIO', 6.5, true, MUT);
+    for(let j = 0; j < maxS; j++) pdf.text(M + nameW + j*sw, y + 8, 'SERIE ' + (j+1) + '  kg × rip @RIR', 6.5, true, MUT);
+    y += 13;
+    g.esercizi.forEach(e => {
+      const nl = wrap(e.nome + (e.misura ? ' ·M' : ''), nameW - 8, 8.5, true);
+      const notes = e.nota ? wrap('Nota: ' + e.nota, CW - nameW, 7.5, true) : [];
+      const prevTxt = e.prima ? (e.prima.quando + ': ' + e.prima.serie.map(s => setStr({kg:s.kg, r:s.rip, rir:s.rir})).join(' · ')) : '';
+      const pl = prevTxt ? wrap(prevTxt, CW - nameW, 7) : [];
+      const h = Math.max(nl.length * 10 + 12, 20 + pl.length * 9 + notes.length * 9.5);
+      need(h + 4);
+      pdf.line(M, y, M + CW, y, LINE);
+      nl.forEach((l, i) => pdf.text(M, y + 12 + i*10, l, 8.5, true, e.misura ? '#7a4f00' : '#171b26'));
+      pdf.text(M, y + 12 + nl.length*10, e.serie_previste + ' × ' + e.reps, 7, false, MUT);
+      for(let j = 0; j < maxS; j++){
+        const s = e.serie[j], x = M + nameW + j*sw;
+        if(!s){ pdf.text(x, y + 13, '—', 9, false, '#9aa1b1'); continue; }
+        const t = (s.kg != null ? fmt(s.kg) : '–') + ' × ' + (s.rip != null ? (typeof s.rip === 'number' ? fmt(s.rip) : s.rip) : '–');
+        pdf.text(x, y + 13, t, 10, true);
+        let after = x + tw(t, 10, true) + 4;
+        if(s.rir != null){ pdf.text(after, y + 13, '@' + s.rir, 8, false, MUT); after += tw('@' + s.rir, 8) + 4; }
+        const ps = e.prima && e.prima.serie[j];
+        const c = ps ? cmp({kg:s.kg, r:s.rip}, {kg:ps.kg, r:ps.rip}) : '';
+        if(c) pdf.text(after, y + 13, c === 'up' ? '+' : c === 'dn' ? '-' : '=', 10, true, c === 'up' ? '#1f8a4c' : c === 'dn' ? '#b25e00' : MUT);
+      }
+      let yy = y + 24;
+      pl.forEach(l => { pdf.text(M + nameW, yy, l, 7, false, MUT); yy += 9; });
+      notes.forEach(l => { pdf.text(M + nameW, yy + 1, l, 7.5, true, '#c2352b'); yy += 9.5; });
+      y += h + 2;
+    });
+    if(g.nota){ const ls = wrap('Com\'è andato: ' + g.nota, CW, 8.5); need(ls.length * 11 + 8); pdf.line(M, y, M + CW, y, LINE);
+      ls.forEach((l, i) => pdf.text(M, y + 12 + i*11, l, 8.5, false, '#171b26')); y += ls.length * 11 + 8; }
+    y += 12;
+  });
+  need(30);
+  pdf.text(M, y + 6, '+ = più carico o più ripetizioni della volta prima · = uguale · - = meno.  M = esercizio misura.  RIR = ripetizioni rimaste prima del cedimento.', 7, false, MUT);
+  foot();
+  return pdf.build({name:'logbook.json', data:JSON.stringify(d)});
+}
+async function sendPdf(p, w, extra){
+  const bytes = makePdf(p, w, extra);
+  const name = 'Log Book ' + p.cliente + ' #' + p.n + ' W' + w + '.pdf';
+  const file = new File([bytes], name, {type:'application/pdf'});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:name}); return; }
+    catch(e){ if(e.name === 'AbortError') return; }
+  }
+  download(file, name); toast('PDF salvato nei download');
+}
+
+/* ---------------------------------------------------------------- avvio */
+(async () => {
+  if(location.hash) await importLink(location.hash);
+  render();
+  if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+// il badge «Powered by Netlify» viene aggiunto dopo il caricamento: si toglie appena compare
+new MutationObserver(() => document.querySelectorAll('iframe[id^="nl-"]').forEach(f => f.remove())).observe(document.body, {childList:true});
+addEventListener('hashchange', async () => { if(await importLink(location.hash)) render(); });
+</script>
+</body>
+</html>
