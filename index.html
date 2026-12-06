@@ -454,20 +454,18 @@ function openSend(){
   const v = sheet(`<h2>Manda i dati a Lorenzo</h2>
     <div class="fld"><label for="x-w">Settimana</label><select id="x-w">${opts}</select></div>
     <div class="sum" id="x-sum"></div>
-    <div class="fld"><label for="x-peso">Peso di questa settimana (kg) <span class="muted" style="font-weight:500">— facoltativo</span></label><input id="x-peso" inputmode="decimal" placeholder="es. 76,4"></div>
     <div class="fld"><label for="x-nota">Com'è andata la settimana? <span class="muted" style="font-weight:500">— facoltativo</span></label><textarea id="x-nota" rows="3" placeholder="Sonno, fame, stress, dolori, dubbi…"></textarea></div>
     <button class="btn primary wide" id="x-go">📄 Scarica i dati</button>
-    <p class="muted" style="margin:0;font-size:.8rem">Si apre la condivisione del telefono: scegli WhatsApp e manda il PDF a Lorenzo. Se non si apre, il PDF finisce nei download.</p>
     <div class="foot"><span></span><button class="btn" data-close>Chiudi</button></div>`);
   const fill = () => {
     const w = +v.querySelector('#x-w').value, d = wd[w] || {};
-    v.querySelector('#x-peso').value = d.peso || ''; v.querySelector('#x-nota').value = d.nota || '';
+    v.querySelector('#x-nota').value = d.nota || '';
     v.querySelector('#x-sum').innerHTML = p.giorni.map(g => { const l = S.log[lk(p.id, w, g.n)];
       return `<div><span>Giorno ${g.n} — ${esc(g.nome)}</span><b class="${l && l.chiuso ? '' : 'muted'}">${hasData(l) ? (l.data ? dayName(l.data) : '✓') : 'non segnato'}</b></div>`; }).join('');
   };
   fill();
   v.querySelector('#x-w').onchange = fill;
-  v.addEventListener('input', () => { const w = +v.querySelector('#x-w').value; wd[w] = {peso: v.querySelector('#x-peso').value.trim(), nota: v.querySelector('#x-nota').value}; save(); });
+  v.addEventListener('input', () => { const w = +v.querySelector('#x-w').value; wd[w] = {nota: v.querySelector('#x-nota').value}; save(); });
   v.querySelector('#x-go').onclick = async () => {
     const w = +v.querySelector('#x-w').value;
     const btn = v.querySelector('#x-go'); btn.disabled = true; btn.textContent = 'Preparo il PDF…';
@@ -600,7 +598,7 @@ class Pdf{
 }
 function weekData(p, w, extra){
   return {app:'tolentinati-logbook', v:1, cliente:p.cliente, protocollo:p.n, settimana:w, settimane:p.sett,
-    periodo: weekRange(p, w), generato: new Date().toISOString(), peso: extra.peso || '', nota_settimana: extra.nota || '',
+    periodo: weekRange(p, w), generato: new Date().toISOString(), nota_settimana: extra.nota || '',
     giorni: p.giorni.map(g => { const l = S.log[lk(p.id, w, g.n)] || {ex:{}};
       return {n:g.n, nome:g.nome, data:l.data || '', chiuso:!!l.chiuso, nota:l.nota || '',
         esercizi: g.es.map((e, i) => { const x = l.ex[i] || {}; const prev = previous(p, w, g.n, i, e.nm);
@@ -621,8 +619,8 @@ function makePdf(p, w, extra){
   pdf.text(M, 80, 'Scheda #' + p.n + ' · Settimana ' + w + ' di ' + p.sett + (d.periodo ? ' · ' + d.periodo : ''), 11, false, '#ffffff');
   y = 116;
   const fatti = d.giorni.filter(g => g.esercizi.some(e => e.serie.length)).length;
-  const box = [['Allenamenti segnati', fatti + ' di ' + d.giorni.length], ['Peso', d.peso ? d.peso.replace('.', ',') + ' kg' : '—']];
-  box.forEach((b, i) => { const x = M + i * (CW/2 + 5), bw = CW/2 - 5; pdf.rect(x, y, bw, 40, '#e9ebf0');
+  const box = [['Allenamenti segnati', fatti + ' di ' + d.giorni.length]];
+  box.forEach((b, i) => { const x = M, bw = CW; pdf.rect(x, y, bw, 40, '#e9ebf0');
     pdf.text(x + 10, y + 15, b[0].toUpperCase(), 7, true, MUT); pdf.text(x + 10, y + 32, b[1], 13, true); });
   y += 54;
   if(d.nota_settimana){ const ls = wrap(d.nota_settimana, CW - 20, 9.5); need(ls.length * 12 + 26);
