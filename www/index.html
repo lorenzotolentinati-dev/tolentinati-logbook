@@ -81,6 +81,18 @@ h2{font-size:1.08rem;font-weight:750}
 .exh .nm{flex:1;min-width:0}
 .exh b{display:block;font-size:1rem;line-height:1.25}
 .exh small{display:block;color:var(--muted);font-size:.8rem}
+.tag.ra{background:var(--accent-soft);color:var(--accent)}
+details.blk{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:0 12px}
+details.blk>summary{list-style:none;cursor:pointer;padding:12px 0;font-weight:800;display:flex;justify-content:space-between;gap:8px}
+details.blk>summary::-webkit-details-marker{display:none}
+details.blk>summary::after{content:"▾";color:var(--muted)}details.blk[open]>summary::after{content:"▴"}
+details.blk>.in{padding:0 0 12px;display:grid;gap:10px;font-size:.88rem;line-height:1.45}
+.mt{width:100%;border-collapse:collapse;font-size:.84rem}.mt td{border-top:1px solid var(--line);padding:7px 4px;vertical-align:top}
+.mt td:first-child{font-weight:700}.mt td.r{white-space:nowrap;font-family:var(--f-mono);font-size:.8rem}.mt small{display:block;color:var(--muted);font-weight:500}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:.88rem}.kv b{color:var(--muted);font-weight:700}
+.blk h4{margin:4px 0 0;font-size:.9rem}.blk ol,.blk ul{margin:0;padding-left:20px;display:grid;gap:4px}
+.tq{color:var(--train);font-weight:800}.prog{width:100%;border-collapse:collapse;font-size:.8rem;text-align:center}.prog td,.prog th{border:1px solid var(--line);padding:5px 3px}
+.legal{font-size:.74rem;color:var(--muted);line-height:1.4}
 .tag{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.06em;padding:1px 7px;border-radius:999px;background:var(--train-soft);color:var(--train);vertical-align:2px;margin-left:4px}
 .tmr{flex:none;border:1px solid var(--line);background:var(--train-soft);color:var(--train);border-radius:999px;height:34px;padding:0 11px;font-weight:700;font-size:.82rem;font-family:var(--f-mono)}
 details.nt{font-size:.82rem;color:var(--muted)}
@@ -162,6 +174,7 @@ iframe[id^="nl-"],#nl-badge-frame{display:none!important;visibility:hidden!impor
   <main id="v-log" hidden style="display:flex;flex-direction:column;gap:14px">
     <header class="top">
       <div class="tt"><span class="eyebrow" id="h-sub"></span><h1 id="h-title">Log Book</h1></div>
+      <button class="icb" id="b-sch" aria-label="La tua scheda">📋</button>
       <button class="icb" id="b-hist" aria-label="Storico">📈</button>
       <button class="icb" id="b-set" aria-label="Impostazioni">⚙︎</button>
     </header>
@@ -170,6 +183,7 @@ iframe[id^="nl-"],#nl-badge-frame{display:none!important;visibility:hidden!impor
     <div class="bar" id="days" role="group" aria-label="Giorno"></div>
     <div class="dayh"><h2 id="d-title"></h2><span class="when" id="d-when"></span></div>
     <div class="info" id="d-info" hidden></div>
+    <div id="d-mob"></div>
     <div class="exs" id="exs"></div>
     <div class="card">
       <div class="fld"><label for="s-note">Com'è andato l'allenamento? <span class="muted" style="font-weight:500">(facoltativo)</span></label>
@@ -229,6 +243,7 @@ async function importLink(h, quiet){
     if(S.active !== p.id){ S.active = p.id; S.week = {}; }
     saveNow();
     if(isNew && !quiet) toast('Scheda #' + p.n + ' caricata');
+    if(isNew) setTimeout(() => { if(P() && P().id === p.id) openScheda(); }, 300);
     return true;
   }catch(e){ toast('Questo link non funziona: chiedine uno nuovo a Lorenzo'); return false; }
 }
@@ -297,6 +312,72 @@ function previous(p, w, g, ei, nm){
   return best;
 }
 
+
+/* ---------------------------------------------------------------- la scheda */
+// Testi uguali per tutti: stanno qui e non nel link. Sono quelli del PDF della scheda.
+function mobTable(b){
+  return `<table class="mt">${b.esercizi.map(([n, r, d]) => `<tr><td>${esc(n)}${d ? '<small>' + esc(d) + '</small>' : ''}</td><td class="r">${esc(r)}</td></tr>`).join('')}</table>
+  <p class="muted" style="margin:0;font-size:.8rem">Tutto di fila, senza recupero.</p>`;
+}
+function mobFor(p, day){
+  if(!p.mob) return '';
+  const bl = ['sopra', 'sotto'].map(k => p.mob[k]).filter(Boolean);
+  const nome = String(day.nome).toUpperCase().split(/\s+/)[0];
+  const mine = bl.filter(b => String(b.titolo).toUpperCase().split(/[^A-ZÀ-Ù]+/).includes(nome));
+  const show = mine.length ? mine : bl;
+  return `<details class="blk"><summary>🤸 Mobilità prima di iniziare</summary><div class="in">${show.map(b =>
+    `<h4>${esc(b.titolo)}</h4>${mobTable(b)}`).join('')}</div></details>`;
+}
+function spiegazioniHtml(n){
+  const quanti = n === 1 ? "l'esercizio" : (n === 11 || String(n).startsWith('8') ? 'gli ' : 'i ') + n + ' esercizi';
+  return `<p><b>Ogni serie va spinta finché riesci a tenere l'esecuzione: la serie finisce quando la tecnica si sporca</b>, non quando comincia a bruciare. <b>Fermati quando ti accorgi che</b> non controlli più la discesa, quando devi aiutarti con il corpo per far salire il peso, o quando devi per forza “accelerare troppo” per riuscirla a finire.</p>
+  <p><b>Quando la tecnica è buona e ti accorgi che potresti alzare il carico, segui questo schema.</b> Ogni esercizio ha un range di ripetizioni — per esempio 8/10. Funziona così:</p>
+  <ol><li>Parti dal numero basso del range, con un carico che ti lascia due ripetizioni di margine.</li>
+  <li>Settimana dopo settimana, con lo stesso peso, aggiungi ripetizioni finché non arrivi al numero alto.</li>
+  <li>Quando fai il numero alto su tutte le serie, con la tecnica pulita e i secondi rispettati, la volta dopo aumenti del più piccolo incremento disponibile.</li>
+  <li>Dopo l'aumento tornerai al numero basso del range, o anche sotto. È normale ed è così che deve andare e non è un passo indietro.</li>
+  <li>Se dopo l'aumento non arrivi nemmeno al numero basso su nessuna serie, torni al carico di prima e ci resti un'altra settimana.</li></ol>
+  ${n ? `<p><b>Esercizi MISURA.</b> Sono ${quanti} del log book, quelli su cui si legge la progressione del blocco. Su questi segna carico e ripetizioni a ogni seduta. Non cambiare macchina, presa o angolo di tua iniziativa.</p>` : ''}
+  <p><b>Serie di avvicinamento.</b> Dove sono previste è la prima cosa scritta nella descrizione dell'esercizio: carico crescente, poche ripetizioni, mai a cedimento. Un esempio è che se faccio 80kg in panca piana e devo fare 3 serie di avvicinamento:</p>
+  <ul><li>1° set di avvicinamento → 30/40 kg e faccio 4 reps</li><li>2° set di avvicinamento → 60 kg e faccio 2-3 reps</li>
+  <li>3° set di avvicinamento → 70/75 kg e faccio 1-2 reps</li><li><b>Recupero e parto con la mia serie con 80 kg</b></li></ul>
+  <p>Le serie di avvicinamento non si contano e non si segnano sul log book.</p>`;
+}
+const TECNICHE = `
+  <p><span class="tq">STRIPPING o DROPSET</span> → Tra un miniset e l'altro scala il peso (circa 20-25%) e continua senza recuperare. Es: 3x(8+10): faccio 8 rep con 50 kg, scarico subito il peso e faccio 10 rep con 35/40 kg.</p>
+  <p><span class="tq">CLASTER</span> → Tra un miniset e l'altro aspetto “x” secondi e continuo senza scalare il peso. Es: 3x(10+10) Claster 10s → faccio 10 rep con 40 kg, aspetto 10s e faccio 10 rep sempre con 40 kg.</p>
+  <p><span class="tq">CONTRAZIONE DI PICCO</span> → Ad ogni rep mi fermo “x” secondi (di solito 1s/2s) nella posizione dove il muscolo è più accorciato, per esempio nella Leg Extension quando la tibia è parallela al suolo ed il ginocchio è totalmente esteso.</p>
+  <p><span class="tq">REST PAUSE</span> → Consiste nel recuperare “x” secondi (di solito 15/20s) dopo aver terminato la serie e fare quante più reps possibili. Se fai più di 2/3 reps vuol dire che al prossimo allenamento potrai (e dovrai) aumentare il carico.</p>
+  <p><span class="tq">SUPERSET</span> → Consiste nel fare un esercizio subito di fila all'altro senza recupero.</p>
+  <p><span class="tq">MYO REPS</span> → Serie di attivazione a 1 rep dal cedimento (12/15 reps), poi 3/4 respiri e mini-serie da 4/5 reps finché non chiudi più la mini-serie pulita. Solo sull'ULTIMA serie dell'esercizio.</p>
+  <p><span class="tq">PARZIALI IN ALLUNGAMENTO</span> → A cedimento sul movimento completo, continui solo nel primo terzo, dove il muscolo è più allungato, fino allo stop.</p>
+  <h4>10 - 8 - 8 - 12 a carico fisso</h4>
+  <table class="prog"><tr><th></th><th>W1</th><th>W2</th><th>W3</th><th>W4</th></tr>
+  <tr><th>10</th><td>50 kg</td><td>50 kg</td><td>52,5 kg</td><td>52,5 kg</td></tr>
+  <tr><th>8</th><td>50 kg</td><td>52,5 kg</td><td>50 kg</td><td>52,5 kg</td></tr></table>
+  <p style="text-align:center;font-weight:800">Ricorda: <span class="tq">QUALITÀ &gt; QUANTITÀ</span></p>
+  <h4>TUT (time under tension)</h4>
+  <p>Un esercizio che ha la dicitura 3-1-2-0 andrà eseguito con: 3″ in eccentrica, 1″ di fermo, 2″ di concentrica e 0″ in chiusura.</p>`;
+const CLAUSOLA = `<p class="legal"><b>Clausola di riservatezza.</b> La presente scheda di allenamento è un documento strettamente personale e riservato, redatto su misura in base ai dati forniti dall'atleta. È vietata la diffusione, la copia, la cessione a terzi o la pubblicazione, anche parziale, senza autorizzazione scritta da parte dell'autore. Ogni utilizzo improprio sarà perseguito secondo le normative vigenti in materia di diritto d'autore e tutela del lavoro professionale.<br>— Lorenzo Tolentinati</p>`;
+function openScheda(){
+  const p = P(); if(!p) return;
+  const nMis = p.lb ?? p.giorni.reduce((a, g) => a + g.es.filter(e => e.m).length, 0);
+  const kv = [['Scheda', '#' + p.n], p.check ? ['Check', ddmm(p.check)] : null, p.inizio ? ['Inizio', ddmm(p.inizio)] : null,
+    ['Durata', p.sett + ' settimane'], p.schema ? ['Settimana tipo', p.schema] : null, p.passi ? ['Passi', p.passi] : null].filter(Boolean);
+  const ab = p.abs;
+  const v = sheet(`<h2>La tua scheda</h2>
+    <div class="kv">${kv.map(([k, x]) => `<b>${esc(k)}</b><span>${esc(x)}</span>`).join('')}</div>
+    <div class="kv">${p.giorni.map(g => `<b>Giorno ${g.n}</b><span>${esc(g.nome)} · ${g.es.length} esercizi${g.cardio ? ' + cardio' : ''}</span>`).join('')}</div>
+    ${p.mob ? `<details class="blk"><summary>🤸 Mobilità</summary><div class="in">${['sopra', 'sotto'].filter(k => p.mob[k]).map(k => `<h4>${esc(p.mob[k].titolo)}</h4>${mobTable(p.mob[k])}`).join('')}</div></details>` : ''}
+    ${ab ? `<details class="blk"><summary>🔥 Addominali · ${esc(ab.frequenza || '')}</summary><div class="in">
+      <p style="margin:0">${ab.serie ? '<b>' + esc(ab.serie) + ' giri</b>' : ''}${ab.rest ? ' · recupero ' + esc(ab.rest) : ''}</p>
+      <table class="mt">${ab.esercizi.map(([n, r, d]) => `<tr><td>${esc(n)}${d ? '<small>' + esc(d) + '</small>' : ''}</td><td class="r">${esc(r)}</td></tr>`).join('')}</table></div></details>` : ''}
+    <details class="blk"><summary>📖 Come allenarti</summary><div class="in">${spiegazioniHtml(nMis)}</div></details>
+    <details class="blk"><summary>⚡ Tecniche di intensità e consigli</summary><div class="in">${TECNICHE}</div></details>
+    ${CLAUSOLA}
+    <div class="foot"><span></span><button class="btn primary" data-close>Vai agli allenamenti</button></div>`);
+}
+
 /* ---------------------------------------------------------------- vista */
 let W = 1, G = 1;
 const OPEN = new Set();
@@ -334,6 +415,7 @@ function renderDay(){
   if(W === 1 && !Object.keys(S.log).some(k => k.startsWith(p.id + '|')))
     info.push('<div><b>Come si segna:</b> per ogni serie allenante scrivi kg e ripetizioni. <b>RIR</b> = quante ripetizioni ti restavano prima del cedimento (0 = non ne facevi un\'altra). Le serie di avvicinamento non si segnano.</div>');
   $('#d-info').innerHTML = info.join(''); $('#d-info').hidden = !info.length;
+  $('#d-mob').innerHTML = mobFor(p, day);
   $('#exs').innerHTML = day.es.map((e, i) => exCard(p, day, e, i, l.ex[i] || {})).join('');
   $('#s-note').value = l.nota || '';
   $('#s-closed').textContent = l.chiuso ? 'Allenamento chiuso ✓' : '';
@@ -359,10 +441,10 @@ function exCard(p, day, e, i, data){
   const open = OPEN.has(W + ':' + G + ':' + i);
   const summary = done ? sets.filter(s => s.kg || s.r).map(setStr).join(' · ') : '';
   return `<article class="ex ${done?'done':''} ${open?'open':''}" data-i="${i}">
-    <button class="exh" data-open="${i}" aria-expanded="${open}"><span class="nm"><b>${esc(e.nm)}${e.m ? '<span class="tag">MISURA</span>' : ''}</b>
+    <button class="exh" data-open="${i}" aria-expanded="${open}"><span class="nm"><b>${esc(e.nm)}${e.m ? '<span class="tag">MISURA</span>' : ''}${e.ra ? '<span class="tag ra">+ SERIE</span>' : ''}</b>
       <small>${e.s} × ${esc(e.r)}${e.rest ? ' · rest ' + esc(e.rest) : ''}</small>
       ${summary && !open ? `<small class="got">✓ ${esc(summary)}</small>` : ''}</span><span class="chev" aria-hidden="true">${open ? '▴' : '▾'}</span></button>
-    ${e.nt ? `<p class="desc">${esc(e.nt)}</p>` : ''}
+    ${e.nt ? `<p class="desc">${esc(e.nt)}</p>` : ''}${e.ra ? '<p class="desc"><b>+ serie:</b> su questo esercizio si possono aggiungere serie.</p>' : ''}
     <div class="exb" ${open ? '' : 'hidden'}>
     ${e.rest ? `<button class="tmr" data-rest="${esc(e.rest)}" data-nm="${esc(e.nm)}">⏱ Avvia recupero ${esc(e.rest)}</button>` : ''}
     ${prev ? `<div class="prev">${esc(prev.label)}: ${prev.sets.filter(Boolean).map(setStr).join(' · ')}</div>` : ''}
@@ -392,6 +474,7 @@ document.addEventListener('click', ev => {
   else if(b.id === 'b-send') openSend();
   else if(b.id === 'b-set') openSettings();
   else if(b.id === 'b-hist') openHistory();
+  else if(b.id === 'b-sch') openScheda();
   else if(b.id === 'paste-go'){ importLink($('#paste').value.trim()).then(ok => { if(ok) render(); }); }
 });
 document.addEventListener('input', ev => {

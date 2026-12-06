@@ -10,6 +10,9 @@ quella specifica nomina, sezioni "## GIORNO n — NOME (serie)" con la tabella
 il cliente e lo mette DENTRO il link, dopo il #: la parte dopo il # non arriva mai al
 server, quindi sul sito non resta niente del cliente.
 
+Nel link c'e' tutta la scheda del PDF tranne spiegazioni e tecniche, che sono uguali
+per tutti e stanno nel codice dell'app: il cliente riceve solo il link.
+
 Il cliente apre il link sul telefono, lo aggiunge alla schermata Home e da li' in poi
 segna i carichi. A protocollo nuovo si genera un link nuovo: lo storico resta nel telefono.
 
@@ -53,6 +56,21 @@ def leggi_bozza(md, misura_nomi):
     return giorni
 
 
+def mobilita_di_serie():
+    """La mobilita' di serie di code/genera-scheda.py, per le specifiche che non la scrivono."""
+    import importlib.util
+    f = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'code', 'genera-scheda.py')
+    if not os.path.exists(f):
+        return None
+    m = importlib.util.spec_from_file_location('genera_scheda', f)
+    mod = importlib.util.module_from_spec(m)
+    try:
+        m.loader.exec_module(mod)
+    except Exception:
+        return None
+    return getattr(mod, 'MOBILITA', None)
+
+
 def data_iso(testo, chiave):
     m = re.search(chiave + r'[^0-9\n]{0,30}(\d{2})/(\d{2})/(\d{4})', testo, re.I)
     return '%s-%s-%s' % (m.group(3), m.group(2), m.group(1)) if m else ''
@@ -74,6 +92,13 @@ def protocollo(spec_path):
     if not inizio:
         print('ATTENZIONE: nella bozza non trovo la data di inizio: la settimana in corso'
               ' il cliente la sceglie a mano.', file=sys.stderr)
+    rampa = {base_nome(x) for x in spec.get('rampa', [])}
+    for g in giorni:
+        for e in g['es']:
+            if base_nome(e['nm']) in rampa:
+                e['ra'] = 1
+    log = spec.get('log_book', [])
+    n_log = sum(len(x['esercizi']) for x in log) if log and isinstance(log[0], dict) else len(log)
     p = {
         'v': 1,
         'id': '%s-%s' % (re.sub(r'[^a-z]', '', spec['cliente'].lower()), spec['protocollo']),
@@ -84,7 +109,18 @@ def protocollo(spec_path):
         'sett': int(spec.get('settimane', 6)),
         'schema': spec.get('schema', ''),
         'giorni': giorni,
+        'lb': n_log,
     }
+    # Il resto della copertina del PDF: mobilita', addominali, passi. Spiegazioni e tecniche
+    # sono uguali per tutti e stanno gia' nell'app, cosi' il link resta corto.
+    mob = spec.get('mobilita') or mobilita_di_serie()
+    if mob:
+        p['mob'] = mob
+    if spec.get('addominali'):
+        ab = spec['addominali']
+        p['abs'] = {k: ab[k] for k in ('frequenza', 'serie', 'rest', 'esercizi') if k in ab}
+    if spec.get('passi'):
+        p['passi'] = spec['passi']
     return p
 
 
