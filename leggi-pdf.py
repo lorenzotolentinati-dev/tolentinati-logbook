@@ -24,7 +24,7 @@ def main():
     f = lambda s: '%s×%s%s' % (s['kg'] if s['kg'] is not None else '–', s['rip'] if s['rip'] is not None else '–',
                                ' @' + s['rir'] if s.get('rir') else '')
     print('%s · scheda #%s · W%s (%s)' % (d['cliente'], d['protocollo'], d['settimana'], d['periodo']))
-    print('Peso: %s · Nota settimana: %s' % (d['peso'] or '—', d['nota_settimana'] or '—'))
+    print('Nota settimana: %s' % (d['nota_settimana'] or '—'))
     for g in d['giorni']:
         fatti = [e for e in g['esercizi'] if e['serie']]
         print('\nGIORNO %s — %s · %s' % (g['n'], g['nome'], g['data'] or 'non segnato'))
