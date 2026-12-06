@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Log Book">
 <meta name="robots" content="noindex">
+<!-- Privacy: il browser blocca qualsiasi invio di dati (connect-src e form-action 'none'),
+     qualsiasi script esterno, compresi quelli che l'hosting potrebbe aggiungere, e qualsiasi iframe. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <title>Log Book · Tolentinati Coaching</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">

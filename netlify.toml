@@ -1,17 +1,4 @@
-# Solo i file in www/ vanno online. Gli script .py restano nel vault.
+# Solo i file in www/ vanno online. Gli header di sicurezza stanno in www/_headers.
 [build]
   publish = "www"
   command = ""
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    Referrer-Policy = "no-referrer"
-    X-Content-Type-Options = "nosniff"
-    Permissions-Policy = "interest-cohort=()"
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; frame-ancestors 'none'"
-
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
