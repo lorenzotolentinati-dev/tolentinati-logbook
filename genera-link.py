@@ -19,7 +19,7 @@ comincia con MISURA. Il nome del file e il cognome restano sul telefono del clie
 import base64, json, os, re, sys, zlib
 
 # Indirizzo dell'app pubblicata. Si cambia una volta sola, quando e' online.
-APP_URL = os.environ.get('LOGBOOK_URL', 'https://tolentinati-logbook.netlify.app/')
+APP_URL = os.environ.get('LOGBOOK_URL', 'https://lorenzotolentinati-dev.github.io/tolentinati-logbook/')
 
 
 def pulisci(t):
